@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title><%= id %>. <%= title %></title>
+    <style>
+      :root {
+        --bg: #1e1e1e;
+        --bg-secondary: #252526;
+        --text: #e5e5e5;
+        --text-muted: #9d9d9d;
+        --accent: #FFA116;
+        --easy: #26a641;
+        --medium: #d39b00;
+        --hard: #dc3545;
+        --code-bg: #2d2d2d;
+        --border: #3c3c3c;
+      }
+      body {
+        margin: 0;
+        padding: 0 24px 24px;
+        font-family: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+        font-size: 14px;
+        line-height: 1.6;
+        background: var(--bg);
+        color: var(--text);
+      }
+      .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 12px;
+        flex-wrap: wrap;
+      }
+      .title {
+        font-size: 28px;
+        font-weight: 600;
+        margin: 0;
+        color: var(--text);
+      }
+      .solved-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--easy);
+        font-size: 14px;
+        font-weight: 500;
+        flex-shrink: 0;
+      }
+      .solved-badge svg {
+        width: 18px;
+        height: 18px;
+      }
+      .timer-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .timer {
+        font-variant-numeric: tabular-nums;
+        font-size: 18px;
+        color: var(--text-muted);
+        min-width: 6ch;
+      }
+      .timer.timer-paused { opacity: 0.7; }
+      .timer.timer-overtime { color: #dc3545; font-weight: 600; }
+      .timer-btn {
+        font-size: 12px;
+        padding: 4px 8px;
+        border: 1px solid var(--border);
+        background: var(--bg-secondary);
+        color: var(--text-muted);
+        border-radius: 4px;
+        cursor: pointer;
+        font-family: inherit;
+      }
+      .timer-btn:hover { opacity: 0.9; }
+      .tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 20px;
+      }
+      .tag {
+        padding: 4px 12px;
+        border-radius: 16px;
+        font-size: 12px;
+        font-weight: 500;
+        border: none;
+        cursor: default;
+      }
+      .tag.difficulty-easy { background: var(--easy); color: #fff; }
+      .tag.difficulty-medium { background: var(--medium); color: #1a1a1a; }
+      .tag.difficulty-hard { background: var(--hard); color: #fff; }
+      .tag.difficulty-unknown { background: var(--code-bg); color: var(--text-muted); }
+      .tag.extra { background: var(--code-bg); color: var(--text-muted); }
+      .buttons {
+        display: flex;
+        gap: 10px;
+        margin-bottom: 24px;
+        flex-wrap: wrap;
+      }
+      .btn {
+        font-size: 14px;
+        padding: 8px 20px;
+        border: none;
+        cursor: pointer;
+        font-weight: 500;
+        border-radius: 6px;
+        font-family: inherit;
+      }
+      .btn.solve { background: var(--accent); color: #000; }
+      .btn.run { background: var(--bg-secondary); color: var(--text); border: 1px solid var(--border); }
+      .btn.submit { background: var(--accent); color: #000; }
+      .btn.interview-solve {
+        background: rgba(255, 161, 22, 0.2);
+        color: var(--accent);
+        border: 1px solid var(--accent);
+      }
+      .btn:hover { opacity: 0.9; }
+      .content {
+        line-height: 1.7;
+        color: var(--text);
+      }
+      .content p, .content li { margin: 8px 0; }
+      .content code {
+        background: var(--code-bg);
+        padding: 2px 8px;
+        border-radius: 4px;
+        font-size: 13px;
+        font-family: var(--vscode-editor-font-family, monospace);
+      }
+      .content pre {
+        background: var(--code-bg);
+        padding: 16px;
+        border-radius: 8px;
+        overflow-x: auto;
+        font-size: 13px;
+        line-height: 1.5;
+        border: 1px solid var(--border);
+      }
+      .content pre code { padding: 0; background: none; }
+      .content strong { color: var(--text); }
+      .content h3, .content h4 { margin: 20px 0 10px; color: var(--text); }
+      .solution-code-wrap pre.shiki {
+        margin: 0;
+        padding: 12px 16px;
+        font-family: var(--vscode-editor-font-family, monospace);
+        font-size: 13px;
+        overflow-x: auto;
+      }
+      .solution-code-wrap pre.shiki code {
+        background-color: transparent !important;
+        padding: 0 !important;
+      }
+      .solution-code-wrap .line,
+      .solution-code-wrap pre.shiki code span[style*="background"] {
+        background: transparent !important;
+      }
+      .solution-code-wrap {
+        cursor: pointer;
+      }
+      .solution-code-wrap:hover {
+        outline: 1px solid var(--accent);
+        outline-offset: -1px;
+      }
+      body.focus-compact .focus-chrome {
+        display: none !important;
+      }
+      /* Solve / Run stay visible; mark-solved actions must remain usable in interview focus mode */
+      body.focus-compact .buttons .btn.interview-solve,
+      body.focus-compact .buttons .btn.mark-practice-solved {
+        display: inline-block !important;
+      }
+      .interview-mode .tag.extra {
+        display: none !important;
+      }
+      .interview-mode .interview-leetc {
+        display: none !important;
+      }
+      .interview-mode .tags .tag[class*="difficulty-"] {
+        display: none !important;
+      }
+      .tag.tag-action {
+        cursor: pointer;
+        font: inherit;
+        border: none;
+      }
+      .tag.tag-action:hover {
+        opacity: 0.88;
+        color: var(--accent);
+      }
+      .tag.tag-hint {
+        border: 1px solid rgba(255, 161, 22, 0.35);
+      }
+      .tag.tag-analyze {
+        border: 1px solid rgba(137, 180, 250, 0.45);
+        color: #a8c7fa;
+      }
+      .tag.tag-notes {
+        border: 1px solid var(--border);
+      }
+      .meta-rows {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin: -8px 0 16px;
+      }
+      .meta-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        padding: 8px 12px;
+        background: var(--code-bg);
+        border-radius: 8px;
+        border: 1px solid var(--border);
+      }
+      .meta-row[hidden] { display: none; }
+      .meta-row-label {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--text-muted);
+        margin-right: 4px;
+      }
+      .meta-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: var(--bg-secondary);
+        color: var(--text);
+        border: 1px solid var(--border);
+      }
+      .meta-pill.company-pill .meta-freq {
+        font-size: 10px;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .lang-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+      .lang-toolbar-label {
+        font-size: 13px;
+        color: var(--text-muted);
+      }
+      .challenge-lang-select {
+        font: inherit;
+        font-size: 13px;
+        padding: 6px 10px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: var(--bg-secondary);
+        color: var(--text);
+        min-width: 140px;
+      }
+      .alt-langs-line {
+        width: 100%;
+        margin: 0 0 8px 0;
+        font-size: 12px;
+        color: var(--text-muted);
+        line-height: 1.5;
+      }
+      .alt-langs-line[hidden] {
+        display: none !important;
+      }
+      .lang-short-btn {
+        background: none;
+        border: none;
+        padding: 0;
+        margin: 0;
+        font: inherit;
+        font-size: 12px;
+        color: var(--accent);
+        cursor: pointer;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+      .lang-short-btn:hover {
+        opacity: 0.9;
+      }
+    </style>
+  </head>
+  <body class="<%= (typeof focusCompact !== 'undefined' && focusCompact ? 'focus-compact ' : '') %><%= (typeof interviewMode !== 'undefined' && interviewMode ? 'interview-mode' : '') %>">
+    <div class="header">
+      <h1 class="title"><%= id %>. <%= title %></h1>
+      <div class="timer-row">
+        <span class="timer" id="timer">00:00</span>
+        <button type="button" class="timer-btn" id="timerPause" title="Pause">Pause</button>
+        <button type="button" class="timer-btn" id="timerRestart" title="Restart">Restart</button>
+        <button type="button" class="timer-btn" id="focusLayoutBtn" title="Enter or exit focus mode (Zen, sidebars hidden, compact problem chrome)">Focus</button>
+      </div>
+      <% if (isSolved) { %>
+        <span class="solved-badge">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+          Solved
+        </span>
+      <% } %>
+    </div>
+    <div class="tags focus-chrome">
+      <span class="tag difficulty-<%= difficulty.toLowerCase() %>"><%= difficulty %></span>
+      <% var hasTopics = (typeof topics !== 'undefined' && Array.isArray(topics) && topics.length > 0); %>
+      <% var hasCompanies = (typeof companies !== 'undefined' && Array.isArray(companies) && companies.length > 0); %>
+      <% if (hasTopics) { %>
+      <button type="button" class="tag extra tag-action" id="topicsChipBtn" title="Show problem topics" aria-expanded="false">Topics · <%= topics.length %></button>
+      <% } %>
+      <% if (hasCompanies) { %>
+      <button type="button" class="tag extra tag-action" id="companiesChipBtn" title="Show companies that ask this problem (with frequency)" aria-expanded="false">Companies · <%= companies.length %></button>
+      <% } %>
+      <button type="button" class="tag extra tag-action tag-hint" id="hintChipBtn" title="Coaching — ask agent (how to think; no full solution)">Hint</button>
+      <button type="button" class="tag extra tag-action tag-analyze" id="analyzeChipBtn" title="Analyze — ask agent (scored review in .hint)">Analyze</button>
+      <button type="button" class="tag extra tag-action tag-notes" id="hintAnalysisBtn" title="Open solution notes (.hint) in the editor">Notes</button>
+    </div>
+    <% if (hasTopics || hasCompanies) { %>
+    <div class="meta-rows focus-chrome">
+      <% if (hasTopics) { %>
+      <div class="meta-row" id="topicsRow" hidden>
+        <span class="meta-row-label">Topics</span>
+        <% topics.forEach(function (t) { %>
+        <span class="meta-pill topic-pill"><%= t %></span>
+        <% }); %>
+      </div>
+      <% } %>
+      <% if (hasCompanies) { %>
+      <div class="meta-row" id="companiesRow" hidden>
+        <span class="meta-row-label">Companies</span>
+        <% companies.forEach(function (c) { %>
+        <span class="meta-pill company-pill"><%= c.name %><span class="meta-freq"><%= Math.round(c.freq) %>%</span></span>
+        <% }); %>
+      </div>
+      <% } %>
+    </div>
+    <% } %>
+    <div class="lang-toolbar focus-chrome">
+      <!-- <label class="lang-toolbar-label" for="challengeLang">Language</label> -->
+      <select id="challengeLang" class="challenge-lang-select" title="Overrides default for Solve / Run until you change it again (saved globally, not per problem)">
+        <% if (typeof languageChoices !== 'undefined' && languageChoices && languageChoices.length) { %>
+          <% languageChoices.forEach(function (lc) { %>
+        <option value="<%= lc.id %>" <%= (typeof panelLanguage !== 'undefined' && panelLanguage === lc.id) ? 'selected' : '' %>><%= lc.label %></option>
+          <% }); %>
+        <% } %>
+      </select>
+    </div>
+    <p class="alt-langs-line focus-chrome" id="altLangsLine" hidden></p>
+    <div class="buttons">
+      <button class="btn solve" onclick="solve()"><%= typeof hasSolution !== 'undefined' && hasSolution ? 'Open Solution' : 'Solve' %></button>
+      <button class="btn run" onclick="run()">Run</button>
+      <% if (isLoggedIn) { %><button class="btn run focus-chrome interview-leetc" onclick="runOnLeetCode()">Run on LeetCode</button><button class="btn submit focus-chrome interview-leetc" onclick="submit()">Submit</button><% } %>
+      <button class="btn submit focus-chrome" onclick="copyAndOpenWeb()" title="Copy clean code (without local headers/main) and open leetcode.com to submit">Submit on leetcode.com</button>
+      <% if (!isSolved) { %><button class="btn run mark-practice-solved" onclick="markAsSolved()" title="Mark this problem as solved">Mark as solved</button><% } %>
+      <% if (typeof interviewMode !== "undefined" && interviewMode && typeof interviewSolvedInSession !== "undefined" && !interviewSolvedInSession) { %>
+      <button class="btn interview-solve" type="button" onclick="markInterviewSolved()" title="Counts only for this interview session">Mark solved (this interview)</button>
+      <% } %>
+    </div>
+    <% if (isLoggedIn) { %>
+      <% if (isSolved && (typeof solutionHtml !== 'undefined' && solutionHtml || typeof solutionContent !== 'undefined' && solutionContent)) { %>
+    <div class="solution-editor-section focus-chrome" style="margin-bottom: 16px;">
+      <label class="stat-label" style="display:block; margin-bottom: 6px;">Solution</label>
+      <% if (typeof solutionHtml !== 'undefined' && solutionHtml) { %>
+      <div class="solution-code-wrap" style="border: 1px solid var(--border); border-radius: 6px; overflow: hidden; font-size: 13px; line-height: 1.5; max-height: 420px; overflow-y: auto;" ondblclick="solve()" title="Double-click to open solution"><%- solutionHtml %></div>
+      <% } else { %>
+      <textarea id="solutionEditor" readonly rows="16" style="width: 100%; box-sizing: border-box; background: var(--code-bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; font-family: var(--vscode-editor-font-family, monospace); font-size: 13px; line-height: 1.5; resize: vertical; tab-size: 4; cursor: pointer;" ondblclick="solve()" title="Double-click to open solution"><%- (solutionContent || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') %></textarea>
+      <% } %>
+    </div>
+      <% } else { %>
+    <div class="custom-input-section focus-chrome" style="margin-bottom: 16px;">
+      <label class="stat-label" for="customInput" style="display:block; margin-bottom: 6px;">Custom test input (for Run on LeetCode)</label>
+      <textarea id="customInput" rows="3" style="width: 100%; box-sizing: border-box; background: var(--code-bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-family: var(--vscode-editor-font-family, monospace); font-size: 13px;"><%= typeof sampleTestCase !== 'undefined' ? (sampleTestCase || '') : '' %></textarea>
+    </div>
+      <% } %>
+    <% } %>
+    <div class="content"><%- content %></div>
+    <details class="focus-chrome" style="margin-top: 24px;">
+      <summary style="cursor: pointer; color: var(--text-muted);">Notes</summary>
+      <textarea id="notes" rows="4" style="width: 100%; box-sizing: border-box; margin-top: 8px; background: var(--code-bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-family: inherit; font-size: 13px;"><%= typeof note !== 'undefined' ? (note || '') : '' %></textarea>
+    </details>
+    <script>
+      const vscode = acquireVsCodeApi();
+      const titleSlug = "<%= titleSlug %>";
+      vscode.setState({ titleSlug });
+      const timerEl = document.getElementById("timer");
+      const pauseBtn = document.getElementById("timerPause");
+      const restartBtn = document.getElementById("timerRestart");
+      function fmt(sec) {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
+      }
+      function fmtSigned(sec) {
+        const sign = sec < 0 ? "-" : "";
+        return sign + fmt(Math.abs(sec));
+      }
+      function applyUiMode(focusC, interviewM) {
+        document.body.classList.toggle("focus-compact", !!focusC);
+        document.body.classList.toggle("interview-mode", !!interviewM);
+      }
+      applyUiMode(<%= typeof focusCompact !== 'undefined' && focusCompact ? 'true' : 'false' %>, <%= typeof interviewMode !== 'undefined' && interviewMode ? 'true' : 'false' %>);
+      window.addEventListener("message", function (ev) {
+        const msg = ev.data;
+        if (msg.event === "timerUpdate") {
+          const reverse = msg.mode === "reverse" && typeof msg.budget === "number" && msg.budget > 0;
+          const remaining = reverse ? msg.budget - msg.elapsed : msg.elapsed;
+          timerEl.textContent = reverse ? fmtSigned(remaining) : fmt(msg.elapsed);
+          timerEl.classList.toggle("timer-paused", msg.paused);
+          timerEl.classList.toggle("timer-overtime", reverse && remaining < 0);
+          pauseBtn.textContent = msg.paused ? "Resume" : "Pause";
+        } else if (msg.event === "uiMode") {
+          applyUiMode(msg.focusCompact, msg.interviewMode);
+        }
+      });
+      var OTHER_SOLUTION_LANGS = <%- JSON.stringify(typeof otherSolutionLangs !== "undefined" ? otherSolutionLangs : []) %>;
+      var PANEL_LANG = <%- JSON.stringify(typeof panelLanguage !== "undefined" ? panelLanguage : "typescript") %>;
+      function renderAltLangs(selectedId) {
+        var el = document.getElementById("altLangsLine");
+        if (!el) return;
+        var others = OTHER_SOLUTION_LANGS.filter(function (x) { return x.id !== selectedId; });
+        if (others.length === 0) {
+          el.innerHTML = "";
+          el.hidden = true;
+          return;
+        }
+        el.hidden = false;
+        el.textContent = "";
+        var n = others.length;
+        var prefix = document.createTextNode(
+          n + " more " + (n === 1 ? "solution" : "solutions") + " available: ("
+        );
+        el.appendChild(prefix);
+        others.forEach(function (x, i) {
+          if (i > 0) {
+            el.appendChild(document.createTextNode(i === n - 1 ? " and " : ", "));
+          }
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "lang-short-btn";
+          b.textContent = x.short;
+          b.addEventListener("click", function () {
+            vscode.postMessage({ event: "solveAsLang", titleSlug: titleSlug, language: x.id });
+          });
+          el.appendChild(b);
+        });
+        el.appendChild(document.createTextNode(")"));
+      }
+      var langSelect = document.getElementById("challengeLang");
+      if (langSelect) {
+        langSelect.addEventListener("change", function () {
+          var v = langSelect.value;
+          vscode.postMessage({ event: "setChallengeLanguage", titleSlug: titleSlug, language: v });
+          renderAltLangs(v);
+        });
+        if (langSelect.value) renderAltLangs(langSelect.value);
+        else renderAltLangs(PANEL_LANG);
+      }
+      var hintChip = document.getElementById("hintChipBtn");
+      if (hintChip) {
+        hintChip.addEventListener("click", function () {
+          vscode.postMessage({ event: "agentHint", titleSlug: titleSlug });
+        });
+      }
+      var analyzeChip = document.getElementById("analyzeChipBtn");
+      if (analyzeChip) {
+        analyzeChip.addEventListener("click", function () {
+          vscode.postMessage({ event: "agentAnalyze", titleSlug: titleSlug });
+        });
+      }
+      var analysisChip = document.getElementById("hintAnalysisBtn");
+      if (analysisChip) {
+        analysisChip.addEventListener("click", function () {
+          vscode.postMessage({ event: "openHintAnalysis", titleSlug: titleSlug });
+        });
+      }
+      function wireMetaChip(chipId, rowId) {
+        var chip = document.getElementById(chipId);
+        var row = document.getElementById(rowId);
+        if (!chip || !row) return;
+        chip.addEventListener("click", function () {
+          var open = !row.hasAttribute("hidden");
+          if (open) {
+            row.setAttribute("hidden", "");
+            chip.setAttribute("aria-expanded", "false");
+          } else {
+            row.removeAttribute("hidden");
+            chip.setAttribute("aria-expanded", "true");
+          }
+        });
+      }
+      wireMetaChip("topicsChipBtn", "topicsRow");
+      wireMetaChip("companiesChipBtn", "companiesRow");
+      document.getElementById("focusLayoutBtn").addEventListener("click", function () {
+        vscode.postMessage({ event: "toggleFocusMode", titleSlug: titleSlug });
+      });
+      vscode.postMessage({ event: "timerReady", titleSlug });
+      pauseBtn.addEventListener("click", function () {
+        const isPaused = pauseBtn.textContent === "Resume";
+        vscode.postMessage({ event: isPaused ? "timerResume" : "timerPause", titleSlug });
+      });
+      restartBtn.addEventListener("click", function () {
+        vscode.postMessage({ event: "timerRestart", titleSlug });
+      });
+      function solve() {
+        var sel = document.getElementById("challengeLang");
+        var lang = sel && sel.value ? sel.value : PANEL_LANG;
+        vscode.postMessage({ event: "solve", titleSlug: titleSlug, language: lang });
+      }
+      function run() { vscode.postMessage({ event: "run", titleSlug }); }
+      function runOnLeetCode() {
+        var el = document.getElementById("customInput");
+        vscode.postMessage({ event: "runOnLeetCode", titleSlug, customInput: el ? el.value : "" });
+      }
+      function submit() { vscode.postMessage({ event: "submit", titleSlug }); }
+      function copyAndOpenWeb() { vscode.postMessage({ event: "copyAndOpenWeb", titleSlug }); }
+      function markAsSolved() { vscode.postMessage({ event: "markAsSolved", titleSlug }); }
+      function markInterviewSolved() { vscode.postMessage({ event: "markInterviewSolved", titleSlug }); }
+      (function () {
+        var notesEl = document.getElementById("notes");
+        if (!notesEl) return;
+        var debounce;
+        notesEl.addEventListener("input", function () {
+          clearTimeout(debounce);
+          debounce = setTimeout(function () {
+            vscode.postMessage({ event: "saveNote", titleSlug: titleSlug, note: notesEl.value });
+          }, 400);
+        });
+      })();
+    </script>
+  </body>
+</html>
