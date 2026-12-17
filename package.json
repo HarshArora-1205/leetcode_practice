@@ -22,12 +22,12 @@
 	"main": "./out/extension.js",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/SharmaG88/leetcode-practice.git"
+		"url": "https://github.com/SharmaG88/leetcode_practice.git"
 	},
 	"bugs": {
-		"url": "https://github.com/SharmaG88/leetcode-practice/issues"
+		"url": "https://github.com/SharmaG88/leetcode_practice/issues"
 	},
-	"homepage": "https://github.com/SharmaG88/leetcode-practice#readme",
+	"homepage": "https://github.com/SharmaG88/leetcode_practice#readme",
 	"license": "MIT",
 	"galleryBanner": {
 		"color": "#1e1e2e",

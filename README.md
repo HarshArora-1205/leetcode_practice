@@ -15,15 +15,15 @@ Custom **Antigravity IDE** & **VS Code** extension for solving LeetCode problems
 
 ### Windows (PowerShell)
 ```powershell
-git clone https://github.com/SharmaG88/leetcode-practice.git
-cd leetcode-practice
+git clone https://github.com/SharmaG88/leetcode_practice.git
+cd leetcode_practice
 .\install.ps1
 ```
 
 ### macOS / Linux
 ```bash
-git clone https://github.com/SharmaG88/leetcode-practice.git
-cd leetcode-practice
+git clone https://github.com/SharmaG88/leetcode_practice.git
+cd leetcode_practice
 chmod +x install.sh && ./install.sh
 ```
 
