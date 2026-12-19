@@ -120,6 +120,9 @@
         border: 1px solid var(--accent);
       }
       .btn:hover { opacity: 0.9; }
+      .local-output { margin: 8px 0 0; padding: 8px 12px; background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; white-space: pre-wrap; font-family: var(--vscode-editor-font-family, monospace); font-size: 13px; max-height: 320px; overflow-y: auto; }
+      .local-output.err { border-color: #f48771; }
+      .local-run-status { font-size: 12px; color: var(--text-muted); }
       .content {
         line-height: 1.7;
         color: var(--text);
@@ -361,6 +364,15 @@
       <button class="btn interview-solve" type="button" onclick="markInterviewSolved()" title="Counts only for this interview session">Mark solved (this interview)</button>
       <% } %>
     </div>
+    <div class="local-custom-input" style="margin-bottom: 16px;">
+      <label class="stat-label" for="localInput" style="display:block; margin-bottom: 6px;">Custom input (runs locally, C++) - one argument per line, LeetCode format; add more lines for more cases</label>
+      <textarea id="localInput" rows="4" spellcheck="false" style="width: 100%; box-sizing: border-box; background: var(--code-bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-family: var(--vscode-editor-font-family, monospace); font-size: 13px;"><%= typeof sampleTestCase !== 'undefined' ? (sampleTestCase || '') : '' %></textarea>
+      <div style="margin-top: 8px; display: flex; gap: 8px; align-items: center;">
+        <button class="btn run" type="button" id="runLocalInputBtn">Run custom input</button>
+        <span class="local-run-status" id="localRunStatus"></span>
+      </div>
+      <pre id="localOutput" class="local-output" hidden></pre>
+    </div>
     <% if (isLoggedIn) { %>
       <% if (isSolved && (typeof solutionHtml !== 'undefined' && solutionHtml || typeof solutionContent !== 'undefined' && solutionContent)) { %>
     <div class="solution-editor-section focus-chrome" style="margin-bottom: 16px;">
@@ -511,6 +523,27 @@
         var lang = sel && sel.value ? sel.value : PANEL_LANG;
         vscode.postMessage({ event: "solve", titleSlug: titleSlug, language: lang });
       }
+      (function () {
+        var btn = document.getElementById("runLocalInputBtn");
+        var box = document.getElementById("localInput");
+        var out = document.getElementById("localOutput");
+        var status = document.getElementById("localRunStatus");
+        if (!btn || !box || !out) return;
+        btn.addEventListener("click", function () {
+          btn.disabled = true;
+          status.textContent = "Compiling and running...";
+          vscode.postMessage({ event: "runCustomInput", titleSlug: titleSlug, customInput: box.value });
+        });
+        window.addEventListener("message", function (ev) {
+          var m = ev.data;
+          if (!m || m.event !== "customRunResult") return;
+          btn.disabled = false;
+          status.textContent = m.ok ? "Done" : "Failed";
+          out.hidden = false;
+          out.classList.toggle("err", !m.ok);
+          out.textContent = m.text || "";
+        });
+      })();
       function run() { vscode.postMessage({ event: "run", titleSlug }); }
       function runOnLeetCode() {
         var el = document.getElementById("customInput");
