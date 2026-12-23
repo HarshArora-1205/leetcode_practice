@@ -5,6 +5,8 @@
  *
  *   activate(context, hooks)                  from the bundle's activate()
  *   onStatus(titleSlug, status)               whenever a problem's status is stored
+ *   onAccepted(titleSlug)                     when a submission from the extension is accepted
+ *   editorOwnsProblem(text, file, slug, id)   is the open file this problem's solution?
  *   problemContext(item) / favoriteMark(item) for problem rows in the sidebar
  *   templateData(context, problem)            extra values for the problem panel template
  *   toggleFavoriteFromPanel(...)              the panel's star button
@@ -15,6 +17,7 @@
  * status bar), favourites (star + a Favourites view), default-browser
  * auto-paste through the DSA Paste Helper, expected output for custom input.
  */
+const path = require("path");
 const vscode = require("vscode");
 const browserHelper = require("./browserHelper");
 const { createPracticeTracker } = require("./practiceTracker");
@@ -157,17 +160,47 @@ function favoriteMark(item) {
   return item && isFavorite(item.titleSlug) ? " \u2022 \u2605" : "";
 }
 
+const PROBLEM_URL_RE = /https?:\/\/leetcode\.com\/problems\/([a-z0-9-]+)\//i;
+
+/**
+ * Whether a solution file belongs to a problem: "yes" / "no" when the file
+ * says so (its header links the problem, or it is named after it), else "unknown".
+ */
+function editorOwnsProblem(text, fileName, titleSlug, id) {
+  const slug = String(titleSlug || "").toLowerCase();
+  const link = PROBLEM_URL_RE.exec(String(text || ""));
+  if (link) return link[1].toLowerCase() === slug ? "yes" : "no";
+  const base = path.basename(String(fileName || ""), path.extname(String(fileName || ""))).replace(/^LCexMain/, "");
+  if (base && (base.toLowerCase() === slug || (id != null && id !== "" && base === String(id)))) return "yes";
+  return "unknown";
+}
+
+/** The problem a command without an argument is about: the focused problem panel, else the focused solution file. */
 async function resolveCommandItem(arg) {
   if (arg && arg.item && arg.item.titleSlug) return arg.item;
   if (arg && arg.titleSlug) return arg;
-  if (state && typeof state.hooks.resolveActive === "function") {
-    try {
-      const problem = await state.hooks.resolveActive();
-      if (problem && problem.titleSlug) return problem;
-    } catch {
-      // fall through to the warning
-    }
+  if (!state) return null;
+  try {
+    const shown = typeof state.hooks.activeProblem === "function" ? state.hooks.activeProblem() : null;
+    if (shown && shown.titleSlug) return shown;
+  } catch {
+    // fall through to the editor
   }
+  const editor = vscode.window.activeTextEditor;
+  if (!editor || !editor.document) return null;
+  let resolved = null;
+  try {
+    resolved = typeof state.hooks.resolveActive === "function" ? await state.hooks.resolveActive() : null;
+  } catch {
+    resolved = null;
+  }
+  const link = PROBLEM_URL_RE.exec(editor.document.getText());
+  if (link) {
+    // The extension's own lookup falls back to "some open problem" when it cannot load this one; never star that.
+    const slug = link[1].toLowerCase();
+    return resolved && resolved.titleSlug === slug ? resolved : { titleSlug: slug };
+  }
+  if (resolved && resolved.titleSlug && editorOwnsProblem("", editor.document.fileName, resolved.titleSlug, resolved.id) === "yes") return resolved;
   return null;
 }
 
@@ -220,6 +253,17 @@ function onStatus(titleSlug, status) {
   }
 }
 
+/** Called by the bundle when a submission through the extension is accepted: it counts for the session (the stored status is the extension's business). */
+function onAccepted(titleSlug) {
+  if (!state || !titleSlug) return;
+  try {
+    const favorite = readFavorites(state.context.globalState)[titleSlug];
+    state.tracker.markSolved(titleSlug, (favorite && favorite.title) || titleFromSlug(titleSlug));
+  } catch (err) {
+    console.error("[leetcode-practice] session update failed", err);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Problem panel
 // ---------------------------------------------------------------------------
@@ -234,7 +278,7 @@ function decodeEntities(text) {
     .replace(/&amp;/g, "&");
 }
 
-/** The "Output:" value of each example in a LeetCode problem statement, in order. */
+/** The "Output:" value of each example in a LeetCode problem statement, in order ("" when it is not on the label's line). */
 function parseExampleOutputs(html) {
   const text = decodeEntities(
     String(html || "")
@@ -242,11 +286,11 @@ function parseExampleOutputs(html) {
       .replace(/<[^>]+>/g, "")
   );
   const outputs = [];
-  const re = /Output:?[ \t]*([^\n]*)/g;
+  const re = /Output:[ \t]*([^\n]*)/g;
   let match;
   while ((match = re.exec(text)) !== null) {
-    const value = match[1].replace(/\s*Explanation:.*$/i, "").trim();
-    if (value) outputs.push(value);
+    // An empty value means the output starts on the next line; it is kept so the caller can tell.
+    outputs.push(match[1].replace(/\s*Explanation:.*$/i, "").trim());
   }
   return outputs;
 }
@@ -259,8 +303,15 @@ function parseExampleOutputs(html) {
 function exampleCases(problem) {
   const outputs = parseExampleOutputs(problem && problem.content);
   const raw = problem && (problem.exampleTestCases || problem.exampleTestcases);
-  const lines = (Array.isArray(raw) ? raw : String(raw || "").split(/\r?\n/)).map((l) => String(l).trim()).filter((l) => l.length > 0);
+  // The extension stores the examples as an array whose items may each hold several lines.
+  const lines = (Array.isArray(raw) ? raw.join("\n") : String(raw || ""))
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
   if (outputs.length === 0 || lines.length === 0 || lines.length % outputs.length !== 0) return [];
+  // Not usable for a line-by-line check: outputs spread over several lines, and
+  // outputs such as "2, nums = [1,2,_]" that are not what the function returns.
+  if (outputs.some((value) => value === "" || value.includes("="))) return [];
   const perCase = lines.length / outputs.length;
   return outputs.map((expected, i) => ({ input: lines.slice(i * perCase, (i + 1) * perCase).join("\n"), expected }));
 }
@@ -293,34 +344,99 @@ function templateData(context, problem) {
 // ---------------------------------------------------------------------------
 // Expected output for the local custom-input run
 // ---------------------------------------------------------------------------
-function canonical(text) {
-  return String(text == null ? "" : text)
-    .replace(/["']/g, "")
-    .replace(/\s+/g, "")
-    .toLowerCase();
+/** Splits a value into quoted strings and the text between them. */
+function quoteSegments(text) {
+  const segments = [];
+  let current = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (quoted && ch === "\\" && i + 1 < text.length) {
+      current += ch + text[i + 1];
+      i += 1;
+    } else if (ch === '"') {
+      if (quoted) {
+        segments.push({ text: current + ch, quoted: true });
+        current = "";
+      } else {
+        if (current) segments.push({ text: current, quoted: false });
+        current = ch;
+      }
+      quoted = !quoted;
+    } else {
+      current += ch;
+    }
+  }
+  if (current) segments.push({ text: current, quoted: false });
+  return segments;
 }
 
-/** Tolerant compare: spacing and quotes ignored, true/false equal 1/0, decimals within 1e-5. */
-function outputsMatch(actual, expected) {
-  const a = canonical(actual);
-  const e = canonical(expected);
+/** Spacing around brackets and commas does not matter, nor does the case of true/false; text inside quotes is kept as is. */
+function canonical(text) {
+  return quoteSegments(String(text == null ? "" : text).trim())
+    .map((segment) =>
+      segment.quoted
+        ? segment.text
+        : segment.text.replace(/\s*([\[\],])\s*/g, "$1").replace(/\b(true|false)\b/gi, (word) => word.toLowerCase())
+    )
+    .join("")
+    .trim();
+}
+
+const NUMBER_TOKEN = /-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/i;
+
+/** Numbers outside quotes: whole numbers must be identical, decimals may differ by 1e-5. */
+function sameLooseText(a, e) {
   if (a === e) return true;
-  const bool = { true: "1", false: "0" };
-  if (bool[e] !== undefined && a === bool[e]) return true;
-  if (bool[a] !== undefined && e === bool[a]) return true;
-  const tokens = (s) => s.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|[^\d-]+|-/g) || [];
+  const tokens = (s) => s.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|[^\d-]+|-/gi) || [];
   const ta = tokens(a);
   const te = tokens(e);
   if (ta.length !== te.length) return false;
+  const whole = new RegExp(`^${NUMBER_TOKEN.source}$`, "i");
   for (let i = 0; i < ta.length; i += 1) {
     if (ta[i] === te[i]) continue;
-    if (!/^-?\d/.test(ta[i]) || !/^-?\d/.test(te[i])) return false;
+    if (!whole.test(ta[i]) || !whole.test(te[i])) return false;
+    // 1000000006 is not 1000000007, 0100 is not 100.
+    if (!/[.e]/i.test(ta[i]) && !/[.e]/i.test(te[i])) return false;
     const x = Number(ta[i]);
     const y = Number(te[i]);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
     if (Math.abs(x - y) > 1e-5 * Math.max(1, Math.abs(y))) return false;
   }
   return true;
+}
+
+/** Quoted strings must be identical; the text between them is compared loosely. */
+function sameValue(a, e) {
+  if (a === e) return true;
+  const sa = quoteSegments(a);
+  const se = quoteSegments(e);
+  if (sa.length !== se.length) return false;
+  for (let i = 0; i < sa.length; i += 1) {
+    if (sa[i].quoted !== se[i].quoted) return false;
+    if (sa[i].quoted ? sa[i].text !== se[i].text : !sameLooseText(sa[i].text, se[i].text)) return false;
+  }
+  return true;
+}
+
+/**
+ * Compares what the program printed with the expected output. Ignored: spacing
+ * around brackets and commas, the case of true/false (which also equal 1/0),
+ * decimals within 1e-5, and the quotes around a single string typed without them.
+ */
+function outputsMatch(actual, expected) {
+  const a = canonical(actual);
+  const e = canonical(expected);
+  if (sameValue(a, e)) return true;
+  const bool = { true: "1", false: "0" };
+  if (bool[e] !== undefined && a === bool[e]) return true;
+  if (bool[a] !== undefined && e === bool[a]) return true;
+  // `hello` typed for a program that prints "hello": only for a single string, never inside a list.
+  const bare = (s) => (/^"[^"]*"$/.test(s) ? s.slice(1, -1) : null);
+  const plain = (s) => !/["\[\]]/.test(s);
+  if (bare(a) !== null && plain(e) && bare(a).trim() === e) return true;
+  if (bare(e) !== null && plain(a) && bare(e).trim() === a) return true;
+  return false;
 }
 
 /**
@@ -334,6 +450,20 @@ function checkCustomRun(cases, outputs, expectedText) {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
+  const printed = outputs.slice();
+  while (printed.length > 0 && String(printed[printed.length - 1] == null ? "" : printed[printed.length - 1]).trim() === "") printed.pop();
+  if (expected.length > 0 && printed.length > cases.length) {
+    // One line per case is how answers are matched to cases; with extra lines any verdict would be a guess.
+    return {
+      text:
+        `Not checked: the program printed ${printed.length} lines for ${cases.length} case(s), so the answers cannot be matched to the cases. ` +
+        `Remove the extra prints (debug output) and run again.\n\nOutput:\n${printed.join("\n")}`,
+      ok: false,
+      total: cases.length,
+      checked: 0,
+      passed: 0
+    };
+  }
   let checked = 0;
   let passed = 0;
   const blocks = cases.map((raw, i) => {
@@ -372,6 +502,8 @@ async function openOnLeetCode(context, options) {
     url: options.url,
     code: typeof options.code === "string" ? options.code : null,
     language: options.language || "",
+    paste: options.paste !== false,
+    noPasteReason: "the open file is not clearly this problem's solution, so it was not sent to the browser helper",
     siteName: "leetcode.com",
     configSection: SECTION,
     commandPrefix: PREFIX,
@@ -385,12 +517,20 @@ async function openOnLeetCode(context, options) {
 /**
  * @param {vscode.ExtensionContext} context
  * @param {{openItem?: (item: object) => any, refresh?: () => void, getStatus?: (slug: string) => string|undefined,
- *          resolveActive?: () => Promise<object|null>, panelFor?: (slug: string) => vscode.WebviewPanel|undefined}} hooks
+ *          resolveActive?: () => Promise<object|null>, panelFor?: (slug: string) => vscode.WebviewPanel|undefined,
+ *          activeProblem?: () => object|null}} hooks
  */
 function activate(context, hooks) {
   if (state) return state;
   hooks = hooks || {};
-  const tracker = createPracticeTracker(context, { configSection: SECTION, commandPrefix: PREFIX, label: LABEL, timer: false, priority: 40 });
+  const tracker = createPracticeTracker(context, {
+    configSection: SECTION,
+    commandPrefix: PREFIX,
+    label: LABEL,
+    timer: false,
+    priority: 40,
+    countHint: "Problems you mark as solved, or get accepted from here, count towards it."
+  });
   const favorites = new FavoritesProvider(hooks.getStatus);
   state = { context, hooks, tracker, favorites };
   const view = vscode.window.createTreeView(FAVORITES_VIEW, { treeDataProvider: favorites });
@@ -418,6 +558,8 @@ function activate(context, hooks) {
 module.exports = {
   activate,
   onStatus,
+  onAccepted,
+  editorOwnsProblem,
   problemContext,
   favoriteMark,
   isFavorite,
