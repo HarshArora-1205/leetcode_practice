@@ -1065,7 +1065,8 @@
 		]
 	},
 	"scripts": {
-		"build:vsix": "powershell -ExecutionPolicy Bypass -File scripts/build-vsix.ps1"
+		"build:vsix": "powershell -ExecutionPolicy Bypass -File scripts/build-vsix.ps1",
+		"test": "node test/run-all.js"
 	},
 	"devDependencies": {
 		"@types/ejs": "^3.1.3",
