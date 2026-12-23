@@ -297,7 +297,7 @@
   </head>
   <body class="<%= (typeof focusCompact !== 'undefined' && focusCompact ? 'focus-compact ' : '') %><%= (typeof interviewMode !== 'undefined' && interviewMode ? 'interview-mode' : '') %>">
     <div class="header">
-      <h1 class="title"><%= id %>. <%= title %></h1>
+      <h1 class="title"><%= id %>. <%= title %><% if (locals.practiceAddons) { %> <button type="button" id="favStarBtn" aria-pressed="<%= locals.isFavorite ? 'true' : 'false' %>" title="<%= locals.isFavorite ? 'Remove from favourites' : 'Add to favourites' %>" style="background: none; border: none; padding: 0 4px; cursor: pointer; font-size: 0.9em; line-height: 1; vertical-align: baseline; color: <%= locals.isFavorite ? 'var(--vscode-charts-yellow, #e2b93d)' : 'var(--vscode-descriptionForeground, #888)' %>;"><%= locals.isFavorite ? '\u2605' : '\u2606' %></button><% } %></h1>
       <div class="timer-row">
         <span class="timer" id="timer">00:00</span>
         <button type="button" class="timer-btn" id="timerPause" title="Pause">Pause</button>
@@ -370,8 +370,11 @@
     <div class="local-custom-input" style="margin-bottom: 16px;">
       <label class="stat-label" for="localInput" style="display:block; margin-bottom: 6px;">Custom input (runs locally, C++) - one argument per line, LeetCode format; add more lines for more cases</label>
       <textarea id="localInput" rows="4" spellcheck="false" style="width: 100%; box-sizing: border-box; background: var(--code-bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-family: var(--vscode-editor-font-family, monospace); font-size: 13px;"><%= typeof sampleTestCase !== 'undefined' ? (sampleTestCase || '') : '' %></textarea>
+      <label class="stat-label" for="localExpected" style="display:block; margin: 8px 0 6px;">Expected output (optional) - one line per case; leave empty to just see the output</label>
+      <textarea id="localExpected" rows="2" spellcheck="false" style="width: 100%; box-sizing: border-box; background: var(--code-bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-family: var(--vscode-editor-font-family, monospace); font-size: 13px;"></textarea>
       <div style="margin-top: 8px; display: flex; gap: 8px; align-items: center;">
         <button class="btn run" type="button" id="runLocalInputBtn">Run custom input</button>
+        <button class="btn run" type="button" id="useExamplesBtn" title="Fill in the examples from the statement with their expected outputs" hidden>Use examples</button>
         <span class="local-run-status" id="localRunStatus"></span>
       </div>
       <pre id="localOutput" class="local-output" hidden></pre>
@@ -538,8 +541,24 @@
         btn.addEventListener("click", function () {
           btn.disabled = true;
           status.textContent = "Compiling and running...";
-          vscode.postMessage({ event: "runCustomInput", titleSlug: titleSlug, customInput: box.value });
+          var expectedBox = document.getElementById("localExpected");
+          vscode.postMessage({ event: "runCustomInput", titleSlug: titleSlug, customInput: box.value, expectedOutput: expectedBox ? expectedBox.value : "" });
         });
+        // Examples from the statement, with the outputs the statement shows for them.
+        var exampleCases = <%- typeof exampleCasesJson !== 'undefined' && exampleCasesJson ? exampleCasesJson : '[]' %>;
+        var examplesBtn = document.getElementById("useExamplesBtn");
+        var expectedArea = document.getElementById("localExpected");
+        if (examplesBtn && expectedArea && Array.isArray(exampleCases) && exampleCases.length > 0) {
+          examplesBtn.hidden = false;
+          var fillExamples = function () {
+            box.value = exampleCases.map(function (c) { return c.input; }).join("\n");
+            expectedArea.value = exampleCases.map(function (c) { return c.expected; }).join("\n");
+          };
+          examplesBtn.addEventListener("click", fillExamples);
+          // The box starts with the first example: show its expected output next to it.
+          var first = exampleCases[0];
+          if (first && box.value.replace(/\r/g, "").trim() === String(first.input).trim()) expectedArea.value = first.expected;
+        }
         window.addEventListener("message", function (ev) {
           var m = ev.data;
           if (!m || m.event !== "customRunResult") return;
@@ -548,6 +567,21 @@
           out.hidden = false;
           out.classList.toggle("err", !m.ok);
           out.textContent = m.text || "";
+        });
+      })();
+      (function () {
+        var star = document.getElementById("favStarBtn");
+        if (!star) return;
+        var paint = function (on) {
+          star.textContent = on ? "\u2605" : "\u2606";
+          star.setAttribute("aria-pressed", on ? "true" : "false");
+          star.title = on ? "Remove from favourites" : "Add to favourites";
+          star.style.color = on ? "var(--vscode-charts-yellow, #e2b93d)" : "var(--vscode-descriptionForeground, #888)";
+        };
+        star.addEventListener("click", function () { vscode.postMessage({ event: "toggleFavorite", titleSlug: titleSlug }); });
+        window.addEventListener("message", function (ev) {
+          var m = ev.data;
+          if (m && m.event === "favoriteState") paint(!!m.favorite);
         });
       })();
       function run() { vscode.postMessage({ event: "run", titleSlug }); }

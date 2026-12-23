@@ -388,6 +388,43 @@
 				"command": "leetcode-practice.toggleAnalytics",
 				"title": "LeetCode: Toggle anonymous analytics",
 				"category": "LeetCode"
+			},
+			{
+				"command": "leetcode-practice.addFavorite",
+				"title": "LeetCode: Add to Favourites",
+				"category": "LeetCode",
+				"icon": "$(star-empty)"
+			},
+			{
+				"command": "leetcode-practice.removeFavorite",
+				"title": "LeetCode: Remove from Favourites",
+				"category": "LeetCode",
+				"icon": "$(star-full)"
+			},
+			{
+				"command": "leetcode-practice.toggleFavorite",
+				"title": "LeetCode: Toggle Favourite for the Current Problem",
+				"category": "LeetCode"
+			},
+			{
+				"command": "leetcode-practice.startSession",
+				"title": "LeetCode: Start Practice Session (N problems in M minutes)",
+				"category": "LeetCode"
+			},
+			{
+				"command": "leetcode-practice.endSession",
+				"title": "LeetCode: End Practice Session",
+				"category": "LeetCode"
+			},
+			{
+				"command": "leetcode-practice.sessionMenu",
+				"title": "LeetCode: Practice Session Options",
+				"category": "LeetCode"
+			},
+			{
+				"command": "leetcode-practice.setupBrowserHelper",
+				"title": "LeetCode: Set Up Browser Auto-Paste",
+				"category": "LeetCode"
 			}
 		],
 		"menus": {
@@ -395,6 +432,14 @@
 				{
 					"command": "leetcode-practice.resetFeedbackPrompt",
 					"when": "leetcodePractice.devMode"
+				},
+				{
+					"command": "leetcode-practice.addFavorite",
+					"when": "false"
+				},
+				{
+					"command": "leetcode-practice.removeFavorite",
+					"when": "false"
 				}
 			],
 			"editor/title": [
@@ -449,23 +494,33 @@
 			"view/item/context": [
 				{
 					"command": "leetcode-practice.markAsSolved",
-					"when": "view == leetcode-practice.problemsView || view == leetcode-practice.topInterview150View || view == leetcode-practice.problemListsView || view == leetcode-practice.qotdView || (view == leetcode-practice.contestsView && viewItem == lcex.contestProblem) || (view == leetcode-practice.companiesView && viewItem == lcex.companyProblem)"
+					"when": "view == leetcode-practice.problemsView || view == leetcode-practice.topInterview150View || view == leetcode-practice.problemListsView || view == leetcode-practice.qotdView || (view == leetcode-practice.contestsView && viewItem == lcex.contestProblem) || (view == leetcode-practice.companiesView && viewItem == lcex.companyProblem) || (view == leetcode-practice.favoritesView && viewItem == lcex.problemFav)"
 				},
 				{
 					"command": "leetcode-practice.markAsAttempting",
-					"when": "view == leetcode-practice.problemsView || view == leetcode-practice.topInterview150View || view == leetcode-practice.problemListsView || view == leetcode-practice.qotdView || (view == leetcode-practice.contestsView && viewItem == lcex.contestProblem) || (view == leetcode-practice.companiesView && viewItem == lcex.companyProblem)"
+					"when": "view == leetcode-practice.problemsView || view == leetcode-practice.topInterview150View || view == leetcode-practice.problemListsView || view == leetcode-practice.qotdView || (view == leetcode-practice.contestsView && viewItem == lcex.contestProblem) || (view == leetcode-practice.companiesView && viewItem == lcex.companyProblem) || (view == leetcode-practice.favoritesView && viewItem == lcex.problemFav)"
 				},
 				{
 					"command": "leetcode-practice.clearProblemStatus",
-					"when": "view == leetcode-practice.problemsView || view == leetcode-practice.topInterview150View || view == leetcode-practice.problemListsView || view == leetcode-practice.qotdView || (view == leetcode-practice.contestsView && viewItem == lcex.contestProblem) || (view == leetcode-practice.companiesView && viewItem == lcex.companyProblem)"
+					"when": "view == leetcode-practice.problemsView || view == leetcode-practice.topInterview150View || view == leetcode-practice.problemListsView || view == leetcode-practice.qotdView || (view == leetcode-practice.contestsView && viewItem == lcex.contestProblem) || (view == leetcode-practice.companiesView && viewItem == lcex.companyProblem) || (view == leetcode-practice.favoritesView && viewItem == lcex.problemFav)"
 				},
 				{
 					"command": "leetcode-practice.openInBrowser",
-					"when": "view == leetcode-practice.problemsView || view == leetcode-practice.topInterview150View || view == leetcode-practice.problemListsView || view == leetcode-practice.qotdView || (view == leetcode-practice.contestsView && viewItem == lcex.contestProblem) || (view == leetcode-practice.companiesView && viewItem == lcex.companyProblem)"
+					"when": "view == leetcode-practice.problemsView || view == leetcode-practice.topInterview150View || view == leetcode-practice.problemListsView || view == leetcode-practice.qotdView || (view == leetcode-practice.contestsView && viewItem == lcex.contestProblem) || (view == leetcode-practice.companiesView && viewItem == lcex.companyProblem) || (view == leetcode-practice.favoritesView && viewItem == lcex.problemFav)"
 				},
 				{
 					"command": "leetcode-practice.openContestOnWeb",
 					"when": "view == leetcode-practice.contestsView && (viewItem == lcex.upcomingContest || viewItem == lcex.pastContest)",
+					"group": "inline"
+				},
+				{
+					"command": "leetcode-practice.addFavorite",
+					"when": "viewItem == lcex.problem",
+					"group": "inline"
+				},
+				{
+					"command": "leetcode-practice.removeFavorite",
+					"when": "viewItem == lcex.problemFav",
 					"group": "inline"
 				}
 			],
@@ -587,6 +642,12 @@
 					"id": "leetcode-practice.problemListsView",
 					"name": "Problem Lists",
 					"when": "leetcodePractice.hasMarker && leetcodePractice.showProblemLists"
+				},
+				{
+					"id": "leetcode-practice.favoritesView",
+					"name": "Favourites",
+					"when": "leetcodePractice.hasMarker",
+					"visibility": "collapsed"
 				},
 				{
 					"id": "leetcode-practice.qotdView",
@@ -916,6 +977,28 @@
 					],
 					"default": "auto",
 					"description": "Per-problem timer direction. 'auto' counts up from 00:00. 'reverse' counts down from a difficulty-based budget (Easy 15min, Medium 30min, Hard 45min) toward 00:00, then continues into negative as overtime."
+				},
+				"leetcodePractice.autoPasteInBrowser": {
+					"type": "boolean",
+					"default": true,
+					"description": "When opening a problem on leetcode.com from the extension, put your code in the link so the DSA Paste Helper browser extension can paste it into the site's editor (run \"LeetCode: Set Up Browser Auto-Paste\" once). The code is always copied to the clipboard as well. Turn off to open the plain link."
+				},
+				"leetcodePractice.session.defaultMinutes": {
+					"type": "number",
+					"default": 60,
+					"minimum": 1,
+					"description": "Suggested length, in minutes, when starting a practice session."
+				},
+				"leetcodePractice.session.defaultTarget": {
+					"type": "number",
+					"default": 10,
+					"minimum": 1,
+					"description": "Suggested number of problems to solve when starting a practice session."
+				},
+				"leetcodePractice.session.showStartButton": {
+					"type": "boolean",
+					"default": true,
+					"description": "Show a \"Session\" button in the status bar while no practice session is running."
 				}
 			}
 		},
